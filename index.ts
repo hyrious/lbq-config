@@ -275,6 +275,7 @@ export default function install(register: RegisterFunction) {
 			const content = readFileSync(skill, 'utf8')
 			console.log('Usage: `lbq cu <command> [args]`. Run `lbq cu help` for CLI usage.\n')
 			console.log(content.trimEnd())
+			console.log('\nEvery `chrome-use <cmd>` above is run here as `lbq cu <cmd>` for wrapper configs.')
 			return
 		}
 
