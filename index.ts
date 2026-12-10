@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from '
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import tildify from 'tildify';
-import { bool, confirm, editFile, exec, execOrFail, mtime, prompt, readDir, readJson, readText, str, writeJson } from './lib/base';
+import { bool, confirm, editFile, exec, execOrFail, execSilent, mtime, prompt, readDir, readJson, readText, str, writeJson } from './lib/base';
 import { DeprecationsScanner, ProgressLine } from './lib/scanDeprecations';
 
 export default function install(register: RegisterFunction) {
@@ -79,7 +79,7 @@ export default function install(register: RegisterFunction) {
 	register('codex', async (_, ...args) => {
 		const configDir = join(homedir(), '.codex')
 		const configPath = join(configDir, 'config.toml')
-		const target = exec('git', ['rev-parse', '--show-toplevel']) || process.cwd()
+		const target = execSilent('git', ['rev-parse', '--show-toplevel']) || process.cwd()
 		const custom = rewriteCodexProjects(configPath, target)
 
 		if (!args.includes('--yolo')) args.unshift('--yolo');

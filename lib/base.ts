@@ -16,6 +16,10 @@ export function exec(cmd: string, args: readonly string[], options?: ExecFileSyn
   }
 }
 
+export function execSilent(cmd: string, args: readonly string[], options?: ExecFileSyncOptions): string | null {
+  return exec(cmd, args, { stdio: ['pipe', 'pipe', 'ignore'], ...options });
+}
+
 export function execOrFail(cmd: string, args: readonly string[], options?: ExecFileSyncOptions): string {
   try {
     return execFileSync(cmd, args, { ...defaultExecOptions, ...options, encoding: 'utf8' })?.trim() ?? '';
