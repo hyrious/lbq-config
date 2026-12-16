@@ -145,3 +145,39 @@ export function writeJson(file: string, value: unknown): void {
 export function truncate(text: string, length: number): string {
   return text.length > length ? text.slice(0, length - 1) + '…' : text
 }
+
+// Simplified protobuf reader
+export function* readProtobuf(buf: Buffer): Generator<[number, Buffer | number]> {
+  let i = 0
+
+  function uint() {
+    let n = 0
+    for (let shift = 0; shift <= 28; shift += 7) {
+      const b = buf.readUInt8(i++)
+      n += (b & 127) * 2 ** shift
+      if (b < 128 && n <= 0xffffffff) return n
+    }
+    throw Error('Invalid uint32')
+  }
+
+  while (i < buf.length) {
+    const tag = uint()
+    const id = tag >>> 3
+
+    switch (tag & 7) {
+      case 0:
+        yield [id, uint()]
+        break
+      case 2: {
+        const size = uint()
+        const end = i + size
+        if (end > buf.length) throw Error('Truncated field')
+        yield [id, buf.subarray(i, end)]
+        i = end
+        break
+      }
+      default:
+        throw Error('Unsupported tag ' + tag)
+    }
+  }
+}

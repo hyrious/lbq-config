@@ -1,9 +1,11 @@
 import { execFileSync, ExecFileSyncOptions } from 'node:child_process';
+import { lookup } from 'node:dns/promises';
 import { readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import tildify from 'tildify';
-import { bool, confirm, editFile, exec, execOrFail, execSilent, mtime, prompt, readDir, readJson, readText, str, writeJson } from './lib/base';
+import { bool, confirm, editFile, exec, execOrFail, execSilent, mtime, prompt, readDir, readJson, readProtobuf, readText, str, writeJson } from './lib/base';
 import { DeprecationsScanner, ProgressLine } from './lib/scanDeprecations';
 
 export default function install(register: RegisterFunction) {
@@ -356,4 +358,60 @@ export default function install(register: RegisterFunction) {
 			progress.done()
 		}
 	}, 'Scan deprecations, [-s|--exclude <pattern>] [paths]')
+
+	register('ip', async (_, ...args: string[]) => {
+		const app = 'io.github.clash-verge-rev.clash-verge-rev'
+		const file =
+			win32 ? join(process.env.APPDATA!, app, 'geoip.dat') :
+			macOS ? join(homedir(), 'Library', 'Application Support', app, 'geoip.dat') : null
+		if (!file) throw new Error('not implemented');
+		if (!args.length) {
+			console.error('usage: lbq ip <domain|ip>')
+			return
+		}
+		const ips = (await lookup(args[0], { all: true })).map(r => r.address)
+		const results = [...new Set(ips)].map(ip => ({ ip, addr: bytes(ip), codes: new Set<string>() }))
+		const data = readFileSync(file)
+		for (const [id, entry] of readProtobuf(data)) {
+			if (id == 1 && Buffer.isBuffer(entry)) {
+				let code = '', hits = new Set<string>()
+				for (const [key, value] of readProtobuf(entry)) {
+					if (Buffer.isBuffer(value)) {
+						if (key == 1) code = value.toString().toUpperCase();
+						if (key != 2) continue;
+						let net: Buffer | undefined, bits = 0
+						for (const [k, v] of readProtobuf(value)) {
+							if (k == 1 && typeof v != 'number') net = v;
+							if (k == 2 && typeof v == 'number') bits = v;
+						}
+						if (!net) continue;
+						for (const { ip, addr } of results) {
+							if (contains(net, bits, addr)) hits.add(ip);
+						}
+					}
+					for (const { ip, codes } of results) {
+						if (hits.has(ip)) codes.add(code)
+					}
+				}
+			}
+		}
+		for (const a of results) {
+			console.log(a.ip, [...a.codes].sort())
+		}
+		function bytes(ip: string) {
+			if (isIP(ip) == 4) return Buffer.from(ip.split('.').map(Number))
+			const hex = new URL('http://[' + ip.split('%')[0] + ']').hostname.slice(1, -1)
+			const [left, right = ''] = hex.split('::').map(part =>
+				part ? part.split(':').map(s => s.padStart(4, '0')).join('') : '')
+			const addr = Buffer.from(left.padEnd(32 - right.length, '0') + right, 'hex')
+			return addr.readBigUInt64BE() == 0n && addr.readUInt32BE(8) == 65535 ? addr.subarray(12) : addr
+		}
+		function contains(net: Buffer, bits: number, addr: Buffer) {
+			if (net.length != addr.length || bits > net.length * 8) return false
+			for (let i = 0; bits > 0; i++, bits -= 8) {
+				if ((net[i] ^ addr[i]) >> Math.max(0, 8 - bits)) return false
+			}
+			return true
+		}
+	}, 'Query IP location')
 }
