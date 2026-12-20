@@ -1,5 +1,5 @@
-import type { Diagnostic, Project } from 'typescript/unstable/sync';
-import type { Node } from 'typescript/unstable/ast';
+import type { Diagnostic, Project, Snapshot } from 'typescript/sync';
+import type { Node } from 'typescript/ast';
 
 import { globSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -43,8 +43,8 @@ export class ProgressLine {
 }
 
 type TypeScriptVersionModule = typeof import('typescript');
-type TypeScriptSyncModule = typeof import('typescript/unstable/sync');
-type TypeScriptAstModule = typeof import('typescript/unstable/ast');
+type TypeScriptSyncModule = typeof import('typescript/sync');
+type TypeScriptAstModule = typeof import('typescript/ast');
 
 interface TypeScriptModules {
 	readonly version: TypeScriptVersionModule;
@@ -128,8 +128,8 @@ export class DeprecationsScanner {
 		}
 		this.ts = {
 			version: await import('typescript') as TypeScriptVersionModule,
-			sync: await import('typescript/unstable/sync') as TypeScriptSyncModule,
-			ast: await import('typescript/unstable/ast') as TypeScriptAstModule
+			sync: await import('typescript/sync') as TypeScriptSyncModule,
+			ast: await import('typescript/ast') as TypeScriptAstModule
 		};
 		if (!silent) {
 			console.error(`Using bundled TypeScript ${this.ts.version.version}`);
@@ -265,9 +265,9 @@ export class DeprecationsScanner {
 		const ts = await this.loadTypeScript(true);
 		const api = new ts.sync.API({ cwd: request.cwd });
 		const projectPath = resolve(this.cwd, dirname(request.configPath));
-		let snapshot: InstanceType<TypeScriptSyncModule['Snapshot']> | null = null;
+		let snapshot: Snapshot | null = null;
 		try {
-			snapshot = api.updateSnapshot({ openProjects: [request.configPath], openFiles: [...request.files] });
+			snapshot = api.createSnapshot({ openProjects: [request.configPath], openFiles: [...request.files] });
 		} catch (error) {
 			console.error(`Failed to load ${request.configPath}: ${error instanceof Error ? error.message : String(error)}`);
 			api.close();
@@ -275,7 +275,7 @@ export class DeprecationsScanner {
 		}
 
 		try {
-			const project = snapshot.getProject(request.configPath) ?? snapshot.getProjects()[0];
+			const project = snapshot.getConfiguredProject(request.configPath) ?? snapshot.getProjects()[0];
 			if (!project) {
 				console.error(`Failed to load ${request.configPath}: no TypeScript project was created.`);
 				return [];

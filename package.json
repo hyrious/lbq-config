@@ -1,14 +1,14 @@
 {
   "type": "module",
   "dependencies": {
-    "@babel/code-frame": "^8.0.6",
+    "@babel/code-frame": "^8.1.8",
     "@joaomoreno/unique-names-generator": "^5.2.0",
     "run-jxa": "^4.0.0",
     "tildify": "^3.0.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "devDependencies": {
     "@hyrious/configs": "^0.1.6",
-    "@types/node": "^26.6.6"
+    "@types/node": "^26.6.12"
   }
 }
