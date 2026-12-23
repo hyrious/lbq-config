@@ -5,6 +5,7 @@ import { isIP } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import tildify from 'tildify';
+import { installBun } from './lib/bun';
 import { bool, confirm, editFile, exec, execOrFail, execSilent, mtime, prompt, readDir, readJson, readProtobuf, readText, str, writeJson } from './lib/base';
 import { DeprecationsScanner, ProgressLine } from './lib/scanDeprecations';
 
@@ -18,6 +19,8 @@ export default function install(register: RegisterFunction) {
 		execOrFail('git', ['pull', '--ff-only'], { cwd: import.meta.dirname, stdio: 'inherit' })
 		execOrFail('npm', ['install'], { cwd: import.meta.dirname, stdio: 'inherit' })
 	}, 'Pull latest lbq config')
+
+	register('bun', installBun, 'Upgrade Bun')
 
 	if (macOS) register('dock', async () => {
 		const { runJxa } = await import('run-jxa')
