@@ -4,6 +4,7 @@ import { readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from '
 import { isIP } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import tildify from 'tildify';
 import { installBun } from './lib/bun';
 import { bool, confirm, editFile, exec, execOrFail, execSilent, mtime, prompt, readDir, readJson, readProtobuf, readText, str, writeJson } from './lib/base';
@@ -235,6 +236,52 @@ export default function install(register: RegisterFunction) {
 		const branchName = uniqueNamesGenerator({ dictionaries, length: dictionaries.length, separator: '-' })
 		execOrFail('git', ['switch', '-C', branchName], { stdio: 'inherit' })
 	}, 'Switch to a random branch')
+
+	register('check', async (_, ...args) => {
+		const watch = bool(args, ['-w', '--watch'])
+		const query = `query($owner:String!, $repo:String!, $endCursor:String) {
+			repository(owner:$owner, name:$repo) { defaultBranchRef { name target { ... on Commit {
+				abbreviatedOid statusCheckRollup { state contexts(first:100, after:$endCursor) {
+					nodes { ... on CheckRun { name status conclusion } ... on StatusContext { name:context status:state } }
+					pageInfo { hasNextPage endCursor }
+				} }
+			} } } }
+		}`
+		const jq = `.data.repository.defaultBranchRef | .target.statusCheckRollup as $checks |
+			{ name, sha: .target.abbreviatedOid, state: $checks.state,
+			  rows: [$checks.contexts.nodes[]? | [(.conclusion // .status), .name]] } | @json`
+		interface Page { name: string | null, sha: string | null, state: string | null, rows: [string, string][] }
+		let lines = 0
+		while (true) {
+			const output = execOrFail('gh', [
+				'api', 'graphql', '--paginate', '-F', 'owner={owner}', '-F', 'repo={repo}', '-f', `query=${query}`, '--jq', jq,
+			])
+			const pages: Page[] = output.split('\n').map(line => JSON.parse(line))
+			const { name, sha, state } = pages[0]
+			if (pages.some(page => page.sha != sha)) throw new Error('Branch changed. Run lbq check again.')
+			if (lines && process.stdout.isTTY) process.stdout.write(`\x1B[${lines}F\x1B[J`)
+			if (!name) return console.log('No default branch.')
+			const rows = pages.flatMap(page => page.rows)
+			for (const [result, check] of rows) console.log(mark(result, 16), check)
+			const pending = watch && (state == 'EXPECTED' || state == 'PENDING')
+			console.log(mark(state || 'SKIPPED'), pending ? 'Refreshing in 20s...' : 'Done.')
+			if (!pending) return
+			lines = rows.length + 1
+			await sleep(20_000)
+		}
+
+		function paint(color: string, icon: string) {
+			return process.env.NO_COLOR ? icon : `\x1B[${color}m${icon}\x1B[m`
+		}
+		function mark(result: string, width = 0) {
+			if (!process.stdout.isTTY) return result.padEnd(width)
+			if (result == 'SUCCESS') return paint('32', '✓')
+			if (result == 'SKIPPED') return paint('90', '–')
+			if (['NEUTRAL', 'CANCELLED', 'STALE'].includes(result)) return paint('90', '– ' + result)
+			if (['EXPECTED', 'QUEUED', 'PENDING', 'WAITING', 'REQUESTED', 'IN_PROGRESS'].includes(result)) return paint('38;5;208', '•')
+			return paint('31', '✗ ' + result)
+		}
+	}, 'Show GitHub checks on the default branch')
 
 	register('gprm', async () => {
 		interface PullRequest { number: number, title: string }
